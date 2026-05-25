@@ -14,7 +14,7 @@ use think\Validate;
  */
 class User extends Api
 {
-    protected $noNeedLogin = ['login', 'mobilelogin', 'register', 'resetpwd', 'changeemail', 'changemobile', 'third'];
+    protected $noNeedLogin = ['login', 'mobilelogin', 'register', 'resetpwd', 'changeemail', 'changemobile', 'third', 'wechatmini'];
     protected $noNeedRight = '*';
 
     public function _initialize()
@@ -285,6 +285,66 @@ class User extends Api
             }
         }
         $this->error(__('Operation failed'), $url);
+    }
+
+    /**
+     * 微信小程序登录
+     *
+     * @ApiMethod (POST)
+     * @ApiParams (name="code", type="string", required=true, description="微信小程序登录code")
+     */
+    public function wechatmini()
+    {   
+        // 拿到前端post请求的临时code
+        $code = $this->request->post('code');
+        if (!$code) {
+            $this->error('缺少微信登录code');
+        }
+
+        try {
+            // 读取FastAdmin第三方插件的配置
+            // get_addon_config 全局助手函数
+            // 自动提取value
+            // 返回：
+            // [
+            //     'wechatmini' => [
+            //         'app_id'     => 'wx9be670e54cf3c578',
+            //         'app_secret' => 'f798cab8d0bb91aece4f4585cfe26a23',
+            //     ],
+            //     // 其他平台...
+            // ]
+            $config = get_addon_config('third');
+            // 实例化微信小程序登录类
+            $wechatmini = new \addons\third\library\Wechatmini($config['wechatmini'] ?? []);
+            // 获取openid session_key unionid
+            $session = $wechatmini->jscode2session($code);
+        } catch (\Exception $e) {
+            $this->error($e->getMessage());
+        }
+
+        $thirdinfo = [
+            'openid'   => $session['openid'],
+            'unionid'  => $session['unionid'] ?? '',
+            'apptype'  => 'miniapp',
+            'userinfo' => [
+                'nickname' => '微信用户',
+                'avatar'   => '',
+            ],
+        ];
+        // 两个参数：第三方登录平台（platform） + thirdinfo
+        // connect 根据 openid + platform 查fa_third表，查到记录取出user_id，登录用户
+        // 没查到在fa_user新建一个用户，插入信息，登录用户
+        // 返回的是true/false
+        $loginret = \addons\third\library\Service::connect('wechat', $thirdinfo);
+        // 登录成功返回信息给前端
+        if ($loginret) {
+            // $this->auth是FastAdmin内置的用户登录认证类
+            // 文件 application/common/library/Auth.php
+            // 获取当前已登录的用户的完整信息
+            $this->success(__('Logged in successful'), ['userinfo' => $this->auth->getUserinfo()]);
+        }
+
+        $this->error($this->auth->getError() ?: '微信小程序登录失败');
     }
 
     /**
