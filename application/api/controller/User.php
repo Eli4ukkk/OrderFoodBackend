@@ -154,35 +154,52 @@ class User extends Api
      *
      * @ApiMethod (POST)
      * @ApiParams (name="avatar", type="string", required=true, description="头像地址")
-     * @ApiParams (name="username", type="string", required=true, description="用户名")
-     * @ApiParams (name="nickname", type="string", required=true, description="昵称")
-     * @ApiParams (name="bio", type="string", required=true, description="个人简介")
+     * @ApiParams (name="username", type="string", required=true, description="员工姓名")
+     * @ApiParams (name="department", type="string", required=true, description="所属部门")
+     * @ApiParams (name="phone", type="string", required=true, description="手机号")
      */
     public function profile()
-    {
+    {   
+        // 获取当前登录用户对象
+        // 原理：
+        // 挡路成功 服务器保存 user_id （存在Session里）
+        // getUser() 拿 user_id 去数据库查用户 返回对象
         $user = $this->auth->getUser();
-        $username = $this->request->post('username');
-        $nickname = $this->request->post('nickname');
-        $bio = $this->request->post('bio');
+
+        // 接收前端POST的参数，做过滤
+        $username = $this->request->post('username', '', 'trim,strip_tags,htmlspecialchars');
+        $department = $this->request->post('department', '', 'trim,strip_tags,htmlspecialchars');
+        $phone = $this->request->post('phone', '', 'trim,strip_tags,htmlspecialchars');
         $avatar = $this->request->post('avatar', '', 'trim,strip_tags,htmlspecialchars');
-        if ($username) {
-            $exists = \app\common\model\User::where('username', $username)->where('id', '<>', $this->auth->id)->find();
-            if ($exists) {
-                $this->error(__('Username already exists'));
-            }
-            $user->username = $username;
+
+        if (!$username) {
+            $this->error('请填写员工姓名');
         }
-        if ($nickname) {
-            $exists = \app\common\model\User::where('nickname', $nickname)->where('id', '<>', $this->auth->id)->find();
-            if ($exists) {
-                $this->error(__('Nickname already exists'));
-            }
-            $user->nickname = $nickname;
+        if (!$department) {
+            $this->error('请填写所属部门');
         }
-        $user->bio = $bio;
+        if (!$phone) {
+            $this->error('请填写手机号');
+        }
+        if (!Validate::regex($phone, "^1\d{10}$")) {
+            $this->error('手机号格式不正确');
+        }
+        if (\app\common\model\User::where('mobile', $phone)->where('id', '<>', $this->auth->id)->find()) {
+            $this->error('手机号已被其他用户占用');
+        }
+        if (!$avatar || strpos($avatar, '/static/') === 0) {
+            $avatar = '/assets/img/avatar.png';
+        }
+
+        // 赋值并保存用户信息
+        $user->nickname = $username;
+        $user->department = $department;
+        $user->mobile = $phone;
         $user->avatar = $avatar;
-        $user->save();
-        $this->success();
+        $user->save(); // 保存到数据库
+
+        // 返回成功响应
+        $this->success('保存成功', ['userinfo' => $this->auth->getUserinfo()]);
     }
 
     /**
@@ -328,7 +345,8 @@ class User extends Api
             'apptype'  => 'miniapp',
             'userinfo' => [
                 'nickname' => '微信用户',
-                'avatar'   => '',
+                // 默认头像
+                'avatar'   => '/assets/img/avatar.png',
             ],
         ];
         // 两个参数：第三方登录平台（platform） + thirdinfo

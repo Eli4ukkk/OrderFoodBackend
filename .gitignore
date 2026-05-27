@@ -6,6 +6,7 @@
 /public/assets/libs/
 /public/assets/addons/*
 /public/uploads/*
+/public/phpMyAdmin4.8.5/tmp/*
 .DS_Store
 .idea
 composer.lock
